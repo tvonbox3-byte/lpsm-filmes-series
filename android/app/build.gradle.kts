@@ -16,8 +16,8 @@ android {
 
         // No GitHub Actions, cada build recebe um versionCode crescente automaticamente.
         // Assim até correções mantendo o mesmo versionName aparecem como atualização.
-        versionCode = ciVersionCode ?: 42
-        versionName = "1.8.19"
+        versionCode = ciVersionCode ?: 43
+        versionName = "1.8.20"
     }
 
     buildFeatures { viewBinding = true }

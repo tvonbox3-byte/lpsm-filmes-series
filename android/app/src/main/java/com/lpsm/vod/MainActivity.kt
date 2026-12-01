@@ -27,6 +27,8 @@ import com.lpsm.vod.model.PosterItem
 import com.lpsm.vod.ui.CategoryAdapter
 import com.lpsm.vod.ui.PosterAdapter
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class MainActivity: Activity() {
     private var touchDevice = false
@@ -47,6 +49,7 @@ class MainActivity: Activity() {
     private var modeSeries = false
     private lateinit var api: CatalogApi
     private lateinit var library: LocalLibrary
+    private var activation: DeviceApi.Activation? = null
 
     private var serverCategories = listOf<Category>()
     private var currentCategoryId: String? = null
@@ -96,6 +99,7 @@ class MainActivity: Activity() {
         setContentView(b.root)
         api = CatalogApi(this)
         library = LocalLibrary(this)
+        activation = DeviceApi.fastCachedActivation(this)
 
         b.categories.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         b.categories.adapter = cats
@@ -120,6 +124,7 @@ class MainActivity: Activity() {
         b.moviesTab.setOnClickListener { switchMode(false) }
         b.seriesTab.setOnClickListener { switchMode(true) }
         b.searchBtn.setOnClickListener { openSearch() }
+        b.accountBtn.setOnClickListener { showAccount() }
         b.settingsBtn.text = "AJUSTES"
         b.settingsBtn.setOnClickListener {
             AlertDialog.Builder(this)
@@ -148,6 +153,7 @@ class MainActivity: Activity() {
         b.moviesTab.setOnKeyListener(downToCategories)
         b.seriesTab.setOnKeyListener(downToCategories)
         b.searchBtn.setOnKeyListener(downToCategories)
+        b.accountBtn.setOnKeyListener(downToCategories)
         b.settingsBtn.setOnKeyListener(downToCategories)
 
         b.grid.itemAnimator = null
@@ -211,6 +217,7 @@ class MainActivity: Activity() {
 
     private fun searchCatalog(query: String) {
         if (!canLoad()) return
+        b.listError.visibility = View.GONE
         val requestGeneration = ++catalogGeneration
         val requestSeries = modeSeries
         b.progress.visibility = View.VISIBLE
@@ -245,7 +252,7 @@ class MainActivity: Activity() {
             } catch (_: Exception) {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
-                    showM3uLoginError()
+                    showListError()
                 }
             }
         }
@@ -261,14 +268,41 @@ class MainActivity: Activity() {
         }, 80L)
     }
 
-    private fun showM3uLoginError() {
+    private fun showAccount() {
+        val expiry = activation?.let {
+            if (it.expiresAt.isBlank()) "Sem validade" else formatExpiry(it.expiresAt)
+        } ?: "Indisponível"
+        val mac = DeviceApi.deviceCode(this)
+        AlertDialog.Builder(this)
+            .setTitle("Conta")
+            .setMessage("MAC: $mac\nValidade: $expiry")
+            .setPositiveButton("Fechar", null)
+            .show()
+    }
+
+    private fun formatExpiry(value: String): String {
+        val timestamp = value.removeSuffix("Z") + "+0000"
+        if (!value.endsWith("Z")) return value
+        val pattern = if ('.' in value) "yyyy-MM-dd'T'HH:mm:ss.SSSZ" else "yyyy-MM-dd'T'HH:mm:ssZ"
+        return try {
+            val date = SimpleDateFormat(pattern, Locale.US).parse(timestamp) ?: return value
+            SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(date)
+        } catch (_: java.text.ParseException) {
+            value
+        }
+    }
+
+    private fun showListError() {
         b.progress.visibility = View.GONE
         cats.submit(emptyList())
         posters.submit(emptyList())
-        b.status.text = "Login não está funcionando"
-        b.heroTitle.text = "Login não está funcionando"
-        b.heroMeta.text = "Verifique a lista M3U cadastrada no painel."
-        b.heroPoster.load(null)
+        clearHero()
+        b.status.text = ""
+        val mac = DeviceApi.deviceCode(this)
+        val name = activation?.name.orEmpty().ifBlank { "Indisponível" }
+        b.listError.text = "Lista não funcionou\nMAC: $mac\nCliente: $name"
+        b.listError.visibility = View.VISIBLE
+        if (!touchDevice && currentFocus == null) b.accountBtn.requestFocus()
     }
 
     private fun switchMode(series: Boolean) {
@@ -289,6 +323,7 @@ class MainActivity: Activity() {
 
     private fun verifyAndLoad() {
         if (!canLoad()) return
+        b.listError.visibility = View.GONE
         b.progress.visibility = View.VISIBLE
 
         b.status.text = "Preparando seu catálogo..."
@@ -297,6 +332,7 @@ class MainActivity: Activity() {
                 DeviceApi.heartbeat(this)
                 val result = DeviceApi.fetchActivation(this)
                 runIfAlive {
+                    activation = result.takeIf { it.active }
                     if (result.active) {
                         updateTabs()
                         loadCategories()
@@ -307,7 +343,8 @@ class MainActivity: Activity() {
                 }
             } catch (_: Exception) {
                 runIfAlive {
-                    showM3uLoginError()
+                    b.progress.visibility = View.GONE
+                    b.status.text = "Servidor temporariamente indisponível"
                 }
             }
         }
@@ -361,6 +398,7 @@ class MainActivity: Activity() {
 
     private fun loadCategories() {
         if (!canLoad()) return
+        b.listError.visibility = View.GONE
         val requestGeneration = ++catalogGeneration
         val requestSeries = modeSeries
         b.progress.visibility = View.VISIBLE
@@ -416,7 +454,7 @@ class MainActivity: Activity() {
                             9
                         )
                     } else {
-                        showM3uLoginError()
+                        showListError()
                     }
                 }
             }
@@ -504,7 +542,7 @@ class MainActivity: Activity() {
             } catch (_: Exception) {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
-                    showM3uLoginError()
+                    showListError()
                 }
             }
         }

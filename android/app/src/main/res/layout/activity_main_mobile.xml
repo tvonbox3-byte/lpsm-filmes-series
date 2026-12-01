@@ -6,6 +6,10 @@
         <Button android:id="@+id/moviesTab" android:layout_width="92dp" android:layout_height="48dp" android:text="FILMES" android:focusable="true" android:background="@drawable/nav_button_bg" android:textColor="@color/text" android:layout_marginStart="4dp" android:textSize="12sp" />
         <Button android:id="@+id/seriesTab" android:layout_width="92dp" android:layout_height="48dp" android:layout_marginStart="4dp" android:text="SÉRIES" android:focusable="true" android:background="@drawable/nav_button_bg" android:textColor="@color/text" android:textSize="12sp" />
         <ImageButton android:id="@+id/searchBtn" android:layout_width="52dp" android:layout_height="48dp" android:layout_marginStart="4dp" android:padding="11dp" android:src="@drawable/ic_search" android:contentDescription="Pesquisar" android:focusable="true" android:clickable="true" android:background="@drawable/nav_button_bg" android:scaleType="centerInside" />
+        <Button android:id="@+id/accountBtn" android:layout_width="84dp"
+            android:layout_height="48dp" android:layout_marginStart="4dp" android:text="Conta"
+            android:focusable="true" android:background="@drawable/nav_button_bg"
+            android:textColor="@color/text" android:textSize="12sp" />
         <Button android:id="@+id/settingsBtn" android:layout_width="92dp" android:layout_height="48dp" android:layout_marginStart="4dp" android:text="ATIVAÇÃO" android:focusable="true" android:background="@drawable/nav_button_bg" android:textColor="@color/text" android:textSize="12sp" />
       </LinearLayout>
     </HorizontalScrollView>
@@ -22,6 +26,10 @@
     <TextView android:id="@+id/sectionTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Filmes" android:textColor="@color/text" android:textStyle="bold" android:textSize="16sp" />
     <TextView android:id="@+id/status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="200dp" android:maxLines="1" android:ellipsize="end" android:textColor="@color/muted" android:textSize="11sp" />
   </LinearLayout>
+  <TextView android:id="@+id/listError" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:padding="8dp" android:textColor="@color/text"
+      android:accessibilityLiveRegion="polite" android:visibility="gone" />
+
   <androidx.recyclerview.widget.RecyclerView android:id="@+id/categories" android:layout_width="match_parent" android:layout_height="48dp" android:clipToPadding="false" android:paddingStart="2dp" android:paddingEnd="12dp" />
   <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="3dp">
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingStart="2dp" android:paddingEnd="2dp" android:paddingTop="4dp" android:paddingBottom="12dp" android:scrollbars="vertical" />
