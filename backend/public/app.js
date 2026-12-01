@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 let token = sessionStorage.getItem('vodToken') || '';
 let state = { settings: { defaultSourceUrl: '' }, clients: [], pendingDevices: [] };
+let hidingPending = false;
 
 const PANEL_BACKUP_KEY = 'lpsmVodPanelBackupV2';
 let restoreInProgress = null;
@@ -210,22 +211,41 @@ async function refresh({ allowEmpty = false } = {}) {
     $('pending').textContent = (state.pendingDevices || []).length;
     $('pendingCount').textContent = `${(state.pendingDevices || []).length} aguardando`;
     renderPending();
-    $('rows').innerHTML = state.clients.map(c => `
-      <tr>
-        <td><span class="status"><span class="dot ${c.online?'on':''}"></span>${c.online?'ONLINE':'offline'}</span></td>
-        <td>${esc(c.name || 'Sem nome')}<br><small>${c.enabled === false ? 'PAUSADO' : active(c) ? 'Ativo' : 'Expirado'}</small></td>
-        <td><code>${esc(c.mac)}</code></td>
-        <td>${esc(fmtDate(c.expiresAt))}</td>
-        <td><span class="badge ${c.sourceUrl || def ? 'ok' : ''}">${esc(sourceLabel(c))}</span></td>
-        <td><div class="rowActions"><button onclick="editClient('${c.id}')">Editar</button><button class="danger" onclick="deleteClient('${c.id}')">Excluir</button></div></td>
-      </tr>`).join('');
+    renderClients();
   } catch(e) {
     if (/autorizado/i.test(e.message)) { token=''; sessionStorage.removeItem('vodToken'); showDashboard(false); }
   }
 }
 
+function normalizeClientName(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+function renderClients() {
+  const query = $('clientSearch').value.trim();
+  const nameQuery = normalizeClientName(query);
+  const macQuery = query.replace(/[:.\s-]/g, '').toLowerCase();
+  const clients = state.clients.filter(client =>
+    normalizeClientName(client.name).includes(nameQuery) ||
+    (/^[a-f0-9]+$/.test(macQuery) &&
+      String(client.mac ?? '').replace(/[^a-f0-9]/gi, '').toLowerCase().includes(macQuery))
+  );
+  $('rows').innerHTML = clients.map(c => `
+      <tr>
+        <td><span class="status"><span class="dot ${c.online?'on':''}"></span>${c.online?'ONLINE':'offline'}</span></td>
+        <td>${esc(c.name || 'Sem nome')}<br><small>${c.enabled === false ? 'PAUSADO' : active(c) ? 'Ativo' : 'Expirado'}</small></td>
+        <td><code>${esc(c.mac)}</code></td>
+        <td>${esc(fmtDate(c.expiresAt))}</td>
+        <td><span class="badge ${c.sourceUrl || state.settings?.defaultSourceUrl ? 'ok' : ''}">${esc(sourceLabel(c))}</span></td>
+        <td><div class="rowActions"><button onclick="editClient('${c.id}')">Editar</button><button class="danger" onclick="deleteClient('${c.id}')">Excluir</button></div></td>
+      </tr>`).join('') || '<tr><td colspan="6">Nenhum cliente encontrado.</td></tr>';
+}
+
+$('clientSearch').addEventListener('input', renderClients);
+
 function renderPending() {
   const list = state.pendingDevices || [];
+  $('hideAllPending').disabled = hidingPending || list.length === 0;
   $('pendingList').innerHTML = list.length ? list.map(d => `
     <article class="pendingItem">
       <div>
@@ -251,6 +271,25 @@ window.activatePending = mac => {
   window.scrollTo({ top: document.querySelector('.grid2').offsetTop - 20, behavior:'smooth' });
 };
 window.removePending = async mac => { await api(`/api/admin/pending/${mac}`, { method:'DELETE' }); await refresh(); };
+
+$('hideAllPending').onclick = async () => {
+  if (hidingPending || !state.pendingDevices?.length) return;
+  if (!confirm('Ocultar todos os aparelhos que estão aguardando ativação?')) return;
+
+  hidingPending = true;
+  $('hideAllPending').disabled = true;
+  $('pendingMessage').textContent = '';
+  try {
+    const result = await api('/api/admin/pending', { method: 'DELETE' });
+    await refresh({ allowEmpty: true });
+    $('pendingMessage').textContent = `Aparelhos ocultados: ${result.hidden}.`;
+  } catch (error) {
+    $('pendingMessage').textContent = error.message;
+  } finally {
+    hidingPending = false;
+    $('hideAllPending').disabled = !state.pendingDevices?.length;
+  }
+};
 
 window.editClient = id => {
   const c = state.clients.find(x => x.id === id); if (!c) return;

@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LPSM Filmes & Séries — Painel</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=client-search-pending" />
 </head>
 <body>
   <main class="shell">
@@ -88,8 +88,12 @@
             <h2>Aguardando ativação</h2>
             <p class="hint">Assim que o aplicativo for instalado e aberto, o código/MAC aparece aqui automaticamente.</p>
           </div>
-          <span id="pendingCount" class="badge">0 aguardando</span>
+          <div class="pendingActions">
+            <span id="pendingCount" class="badge">0 aguardando</span>
+            <button id="hideAllPending" type="button" class="ghost" disabled>Ocultar todos</button>
+          </div>
         </div>
+        <p id="pendingMessage" class="hint" role="status"></p>
         <div id="pendingList" class="pendingList"></div>
       </section>
 
@@ -130,6 +134,8 @@
           <h2>Aparelhos ativados</h2>
           <button id="refresh" class="ghost">Atualizar</button>
         </div>
+        <label for="clientSearch">Pesquisar clientes</label>
+        <input id="clientSearch" type="search" placeholder="Nome ou MAC" />
         <div class="tableWrap">
           <table>
             <thead><tr><th>Status</th><th>Cliente</th><th>Código/MAC</th><th>Validade</th><th>Lista</th><th>Ações</th></tr></thead>
@@ -139,6 +145,6 @@
       </section>
     </section>
   </main>
-  <script src="/app.js"></script>
+  <script src="/app.js?v=client-search-pending"></script>
 </body>
 </html>

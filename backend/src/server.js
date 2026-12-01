@@ -733,6 +733,15 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
 
+      if (u.pathname === '/api/admin/pending' && req.method === 'DELETE') {
+        let hidden = 0;
+        await store.mutate(data => {
+          hidden = (data.pendingDevices || []).length;
+          data.pendingDevices = [];
+        });
+        return json(res, 200, { ok: true, hidden });
+      }
+
       const pendingMatch = u.pathname.match(/^\/api\/admin\/pending\/([^/]+)$/);
       if (pendingMatch && req.method === 'DELETE') {
         await removePending(decodeURIComponent(pendingMatch[1]));

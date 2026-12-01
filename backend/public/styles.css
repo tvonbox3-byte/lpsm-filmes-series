@@ -32,4 +32,7 @@ button:hover { filter:brightness(1.08); } .ghost { background:#183149; color:#d9
 .catalogStats strong { width:100%; }
 .catalogStats span { background:#15304a; padding:7px 10px; border-radius:999px; color:#dcecff; }
 .stats4 { grid-template-columns:repeat(4,1fr); }
+.pendingActions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:flex-end; }
+#hideAllPending:disabled { opacity:.55; cursor:default; }
+#pendingMessage:empty { display:none; }
 @media(max-width:800px){ .pendingItem{align-items:flex-start;flex-direction:column;} .stats4{grid-template-columns:repeat(2,1fr);} }
