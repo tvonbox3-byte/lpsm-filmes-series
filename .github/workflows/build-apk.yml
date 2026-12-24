@@ -104,6 +104,32 @@ jobs:
 
           printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apkUrl": "https://github.com/%s/releases/download/auto-update/LPSM-Filmes-Series.apk?build=%s",\n  "sha256": "%s",\n  "message": "Nova atualizacao disponivel."\n}\n'             "$VERSION_CODE"             "$VERSION_NAME"             "$GITHUB_REPOSITORY"             "$VERSION_CODE"             "$SHA" > update.json
 
+      - name: Validar APK e impedir regressao antes de publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          apk=LPSM-Filmes-Series.apk
+          "$tools/apksigner" verify --print-certs "$apk" > certificate.txt
+          test "$(awk '/certificate SHA-256 digest:/ {print $NF}' certificate.txt | sort -u)" = '50e02b97159bd2fc69110f7195a617daa576413d9afae0090f84fd2b4a3b6dc8'
+          "$tools/aapt" dump badging "$apk" > package.txt
+          grep -F "package: name='com.lpsm.vod' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" package.txt
+          gh release download auto-update -p update.json -O previous.json
+          python3 - <<'PY'
+          import json, os, hashlib
+          previous = json.load(open("previous.json"))
+          current = json.load(open("update.json"))
+          version = lambda name: tuple(map(int, name.split(".")))
+          assert current["versionName"] == os.environ["VERSION_NAME"]
+          assert current["versionCode"] == int(os.environ["VERSION_CODE"])
+          assert current["versionCode"] > previous["versionCode"]
+          assert version(current["versionName"]) >= max((1,8,21), version(previous["versionName"]))
+          assert current["sha256"] == hashlib.sha256(open("LPSM-Filmes-Series.apk","rb").read()).hexdigest()
+          PY
+
       - name: Publicar canal automatico
         env:
           GH_TOKEN: ${{ github.token }}

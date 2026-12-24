@@ -237,7 +237,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === '/api/health') {
-      return json(res, 200, { ok: true, service: 'lpsm-filmes-series', source: 'm3u' });
+      return json(res, 200, { ok: true, service: 'lpsm-filmes-series', source: 'm3u', version: '1.8.21' });
     }
 
     if (u.pathname === '/api/admin/login' && req.method === 'POST') {
