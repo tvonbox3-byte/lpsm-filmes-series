@@ -18,7 +18,8 @@ object DeviceApi {
         val active: Boolean,
         val message: String,
         val name: String = "",
-        val expiresAt: String = ""
+        val expiresAt: String = "",
+        val sourceKey: String = ""
     )
 
     private const val DEVICE_ID_PREFS = "lpsm_device_identity_v1"
@@ -96,16 +97,23 @@ object DeviceApi {
         return result
     }
 
+    fun invalidate(context: Context) {
+        context.getSharedPreferences("activation", Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     private fun cachedActivation(context: Context): Activation? {
         val p = context.getSharedPreferences("activation", Context.MODE_PRIVATE)
         val at = p.getLong("savedAt", 0L)
-        if (System.currentTimeMillis() - at > ACTIVATION_FALLBACK_MS) return null
+        val now = System.currentTimeMillis()
+        if (now - at !in 0L..ACTIVATION_FALLBACK_MS) return null
+        if (!ActivationExpiry.valid(p.getString("expiresAt", "").orEmpty(), now)) return null
         if (!p.getBoolean("active", false)) return null
         return Activation(
             active = true,
             message = "Usando ativação salva",
             name = p.getString("name", "") ?: "",
-            expiresAt = p.getString("expiresAt", "") ?: ""
+            expiresAt = p.getString("expiresAt", "") ?: "",
+            sourceKey = p.getString("sourceKey", "").orEmpty()
         )
     }
 
@@ -113,11 +121,12 @@ object DeviceApi {
     fun fastCachedActivation(context: Context): Activation? = cachedActivation(context)
 
     private fun saveActivation(context: Context, a: Activation) {
-        if (!a.active) return
+        if (!a.active) return invalidate(context)
         context.getSharedPreferences("activation", Context.MODE_PRIVATE).edit()
             .putBoolean("active", true)
             .putString("name", a.name)
             .putString("expiresAt", a.expiresAt)
+            .putString("sourceKey", a.sourceKey)
             .putLong("savedAt", System.currentTimeMillis())
             .apply()
     }
@@ -132,14 +141,24 @@ object DeviceApi {
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("User-Agent", "LPSM-VOD/1.8.4")
 
-            val body = (if (c.responseCode in 200..299) c.inputStream else c.errorStream)
+            val code = c.responseCode
+            if (code == 401 || code == 403) {
+                invalidate(context)
+                return Activation(false, "Acesso negado pelo painel.")
+            }
+            if (code !in 200..299) throw java.io.IOException("Painel indisponível")
+            val body = c.inputStream
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             val root = JSONObject(body.ifBlank { "{}" })
+            if (!root.has("active")) throw java.io.IOException("Resposta inválida do painel")
+            val source = root.optString("sourceUrl")
             val result = Activation(
                 active = root.optBoolean("active", false),
                 message = root.optString("message", if (root.optBoolean("active", false)) "Ativado" else "Aguardando ativação no painel."),
                 name = root.optString("name"),
-                expiresAt = root.optString("expiresAt")
+                expiresAt = root.optString("expiresAt"),
+                sourceKey = if (source.isBlank()) "" else MessageDigest.getInstance("SHA-256")
+                    .digest(source.toByteArray()).joinToString("") { "%02x".format(it) }
             )
             saveActivation(context, result)
             return result

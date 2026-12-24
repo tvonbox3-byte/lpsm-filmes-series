@@ -12,6 +12,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+class DeviceDenied(message: String) : IllegalStateException(message)
+class CatalogError(message: String) : IllegalStateException(message)
+
 class CatalogApi(private val context: Context) {
     private val mac get() = DeviceApi.deviceCode(context)
     companion object {
@@ -52,26 +55,33 @@ class CatalogApi(private val context: Context) {
                 // Ativação inválida continua sendo tratada separadamente.
                 if (!root.optBoolean("active", true)) {
                     val msg = root.optString("message")
-                    throw IllegalStateException(msg.ifBlank { "Aparelho não ativado no painel" })
+                    DeviceApi.invalidate(context)
+                    throw DeviceDenied(msg.ifBlank { "Aparelho não ativado no painel" })
                 }
 
                 if (code !in 200..299) {
                     val serverMessage = root.optString("message")
                         .ifBlank { root.optString("error") }.trim()
-                    throw IllegalStateException(serverMessage.ifBlank { "Servidor indisponível (HTTP $code)" })
+                    val provider = root.optInt("providerStatus")
+                    throw CatalogError(when {
+                        provider in 400..599 -> "Fornecedor da lista • HTTP $provider"
+                        serverMessage == "Login não está funcionando" -> "Lista indisponível. Confira a fonte no painel."
+                        else -> "Catálogo indisponível (HTTP $code)"
+                    })
                 }
 
                 // Um catálogo sem categorias de VOD é considerado login/fonte inválida.
                 if (path.contains("/categories")) {
                     val categories = root.optJSONArray("categories")
                     if (categories == null || categories.length() == 0) {
-                        throw IllegalStateException("Login não está funcionando")
+                        throw CatalogError("Nenhuma categoria disponível nesta lista.")
                     }
                 }
 
                 if (path.contains("/api/device/catalog/series") && !hasEpisodes(root)) {
                     throw IllegalStateException("Servidor de episódios temporariamente indisponível")
                 }
+                if (path.contains("/items") && root.optJSONArray("items") == null) throw CatalogError("Resposta incompleta do catálogo.")
                 return root
             } finally {
                 c.disconnect()

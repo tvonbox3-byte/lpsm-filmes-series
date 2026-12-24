@@ -1,0 +1,95 @@
+name: Assinar Filmes e Series 1.8.21 sem publicar
+
+"on":
+  push:
+    branches:
+      - fix/catalogo-1821
+
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    env:
+      LPSM_VOD_KEYSTORE_PATH: ${{ github.workspace }}/lpsm-vod-release.jks
+      LPSM_VOD_KEYSTORE_PASSWORD: ${{ secrets.LPSM_VOD_KEYSTORE_PASSWORD }}
+      LPSM_VOD_KEY_ALIAS: ${{ secrets.LPSM_VOD_KEY_ALIAS }}
+
+      # Nesta keystore, a senha da chave privada é a mesma senha da keystore.
+      # Usar uma única fonte elimina erro de Secret divergente.
+      LPSM_VOD_KEY_PASSWORD: ${{ secrets.LPSM_VOD_KEYSTORE_PASSWORD }}
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Validar assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.LPSM_VOD_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -e
+
+          test -n "$KEYSTORE_B64"
+          test -n "$LPSM_VOD_KEYSTORE_PASSWORD"
+          test -n "$LPSM_VOD_KEY_ALIAS"
+
+          printf '%s' "$KEYSTORE_B64"             | tr -d '\r\n\t '             | base64 --decode > "$LPSM_VOD_KEYSTORE_PATH"
+
+          test -s "$LPSM_VOD_KEYSTORE_PATH"
+
+          keytool -list             -keystore "$LPSM_VOD_KEYSTORE_PATH"             -storepass "$LPSM_VOD_KEYSTORE_PASSWORD"             -alias "$LPSM_VOD_KEY_ALIAS"
+
+          keytool -certreq             -alias "$LPSM_VOD_KEY_ALIAS"             -keystore "$LPSM_VOD_KEYSTORE_PATH"             -storepass "$LPSM_VOD_KEYSTORE_PASSWORD"             -keypass "$LPSM_VOD_KEYSTORE_PASSWORD"             -file /tmp/lpsm-test.csr
+
+          rm -f /tmp/lpsm-test.csr
+          echo "Assinatura validada com sucesso."
+
+      - name: Definir versao
+        id: version
+        working-directory: android
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          VERSION_CODE=100049
+
+          echo "LPSM_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Gerar APK Release assinado
+        working-directory: android
+        shell: bash
+        run: gradle testReleaseUnitTest assembleRelease --stacktrace
+
+      - name: Confirmar assinatura do APK
+        shell: bash
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs             android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Preparar APK
+        shell: bash
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk LPSM-Filmes-Series.apk
+
+      - name: Salvar APK no Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: LPSM-Filmes-Series-RELEASE
+          path: LPSM-Filmes-Series.apk
+          retention-days: 30

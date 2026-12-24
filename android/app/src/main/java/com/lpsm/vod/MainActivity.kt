@@ -249,10 +249,10 @@ class MainActivity: Activity() {
                         b.heroPoster.load(null)
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
-                    showListError()
+                    showListError(e)
                 }
             }
         }
@@ -292,21 +292,44 @@ class MainActivity: Activity() {
         }
     }
 
-    private fun showListError() {
-        b.progress.visibility = View.GONE
+    private var activationGeneration = 0
+
+    private fun resetCatalog() {
+        catalogGeneration++
+        serverCategories = emptyList()
+        currentCategoryId = null
+        currentCategoryAdult = false
+        localAdultIds = emptySet()
         cats.submit(emptyList())
         posters.submit(emptyList())
         clearHero()
+    }
+
+    private fun showListError(error: Exception) {
+        b.progress.visibility = View.GONE
+        if (error is com.lpsm.vod.data.DeviceDenied) {
+            activationGeneration++
+            activation = null
+            resetCatalog()
+            startActivityForResult(Intent(this, SetupActivity::class.java), 9)
+            return
+        }
         b.status.text = ""
-        val mac = DeviceApi.deviceCode(this)
-        val name = activation?.name.orEmpty().ifBlank { "Indisponível" }
-        b.listError.text = "Lista não funcionou\nMAC: $mac\nCliente: $name"
+        val reason = when (error) {
+            is com.lpsm.vod.data.CatalogError -> error.message
+            is java.net.SocketTimeoutException -> "Tempo esgotado ao carregar o catálogo."
+            else -> "Catálogo temporariamente indisponível."
+        }
+        b.listError.text = "$reason   •   Tentar novamente"
+        b.listError.isFocusable = true
+        b.listError.setOnClickListener { verifyAndLoad() }
         b.listError.visibility = View.VISIBLE
-        if (!touchDevice && currentFocus == null) b.accountBtn.requestFocus()
+        if (!touchDevice && posters.itemCount == 0) b.listError.requestFocus()
     }
 
     private fun switchMode(series: Boolean) {
         if (modeSeries == series && (b.grid.adapter?.itemCount ?: 0) > 0) return
+        resetCatalog()
         modeSeries = series
         currentCategoryId = null
         currentCategoryAdult = false
@@ -326,12 +349,17 @@ class MainActivity: Activity() {
         b.listError.visibility = View.GONE
         b.progress.visibility = View.VISIBLE
 
+        val check = ++activationGeneration
+        catalogGeneration++
+        if (currentCategoryAdult) resetCatalog()
         b.status.text = "Preparando seu catálogo..."
         pool.execute {
             try {
                 DeviceApi.heartbeat(this)
                 val result = DeviceApi.fetchActivation(this)
                 runIfAlive {
+                    if (check != activationGeneration) return@runIfAlive
+                    if (!result.active || result.sourceKey.isBlank() || result.sourceKey != activation?.sourceKey) resetCatalog()
                     activation = result.takeIf { it.active }
                     if (result.active) {
                         updateTabs()
@@ -343,8 +371,12 @@ class MainActivity: Activity() {
                 }
             } catch (_: Exception) {
                 runIfAlive {
-                    b.progress.visibility = View.GONE
-                    b.status.text = "Servidor temporariamente indisponível"
+                    if (check != activationGeneration) return@runIfAlive
+                    if (DeviceApi.fastCachedActivation(this) == null) {
+                        activation = null
+                        resetCatalog()
+                    }
+                    showListError(java.io.IOException())
                 }
             }
         }
@@ -403,9 +435,6 @@ class MainActivity: Activity() {
         val requestSeries = modeSeries
         b.progress.visibility = View.VISIBLE
         b.status.text = if (modeSeries) "Carregando séries..." else "Carregando filmes..."
-        posters.submit(emptyList())
-        clearHero()
-
         pool.execute {
             try {
                 val (list, summary) = api.categories(requestSeries)
@@ -441,21 +470,7 @@ class MainActivity: Activity() {
             } catch (e: Exception) {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
-                    val msg = e.message.orEmpty()
-                    if (
-                        msg.contains("aguardando ativ", true) ||
-                        msg.contains("paus", true) ||
-                        msg.contains("expir", true)
-                    ) {
-                        b.progress.visibility = View.GONE
-                        b.status.text = msg
-                        startActivityForResult(
-                            Intent(this, SetupActivity::class.java),
-                            9
-                        )
-                    } else {
-                        showListError()
-                    }
+                    showListError(e)
                 }
             }
         }
@@ -472,8 +487,12 @@ class MainActivity: Activity() {
         }
         val requestGeneration = ++catalogGeneration
         val requestSeries = modeSeries
-        posters.submit(emptyList())
-        clearHero()
+        b.listError.visibility = View.GONE
+        val refreshing = currentCategoryId == c.id && !currentCategoryAdult && !isAdultCategory(c) && posters.itemCount > 0
+        if (!refreshing) {
+            posters.submit(emptyList())
+            clearHero()
+        }
         cats.select(c)
         currentCategoryId = c.id
         currentCategoryAdult = false
@@ -529,6 +548,10 @@ class MainActivity: Activity() {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
                     b.progress.visibility = View.GONE
+                    if (refreshing && list.isEmpty()) {
+                        showListError(com.lpsm.vod.data.CatalogError("Resposta vazia. Mantendo os títulos anteriores."))
+                        return@runIfAlive
+                    }
                     posters.submit(list)
                     b.status.text = "${c.name} • ${list.size} títulos"
 
@@ -539,10 +562,10 @@ class MainActivity: Activity() {
                         clearHero()
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 runIfAlive {
                     if (requestGeneration != catalogGeneration) return@runIfAlive
-                    showListError()
+                    showListError(e)
                 }
             }
         }

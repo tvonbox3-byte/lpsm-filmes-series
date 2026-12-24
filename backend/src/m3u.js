@@ -1,3 +1,4 @@
+import { providerGet } from './provider.js';
 import { createHash } from 'node:crypto';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -300,11 +301,10 @@ async function parseM3u(url) {
   const timeout = setTimeout(() => controller.abort(), 55_000);
 
   try {
-    const response = await fetch(url, {
-      redirect: 'follow',
+    const response = await providerGet(url, {
       signal: controller.signal,
       headers: {
-        'user-agent': 'LPSM-VOD-Catalog/1.8.3',
+        'user-agent': 'LPSM-VOD/1.8.21',
         'accept': 'application/x-mpegURL,text/plain,*/*'
       }
     });

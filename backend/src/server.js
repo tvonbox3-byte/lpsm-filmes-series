@@ -1,3 +1,4 @@
+import { normalizeSource } from './provider.js';
 import http from 'node:http';
 import { adultCategory, protectedItems } from './adult-policy.js';
 import { readFile } from 'node:fs/promises';
@@ -82,7 +83,7 @@ function splitSourceSpec(rawValue) {
 }
 
 function sourceForClient(client) {
-  return cleanUrl(client?.sourceUrl || store.data.settings?.defaultSourceUrl || '');
+  return normalizeSource(client?.sourceUrl || store.data.settings?.defaultSourceUrl || '');
 }
 
 function clientByMac(mac) {
@@ -155,9 +156,10 @@ async function sourceCatalog(sourceUrl, kind = 'all', force = false) {
 
   if (xtream) {
     try {
-      return await xtreamCatalogFor(sourceUrl, kind, force);
+      const result = await xtreamCatalogFor(sourceUrl, kind, force);
+      if (kind === 'movie' ? result.stats.movies : kind === 'series' ? result.stats.series : result.stats.movies || result.stats.series) return result;
     } catch (error) {
-      console.warn('Xtream indisponível, usando parser M3U:', error?.message || error);
+      console.warn('API de catálogo indisponível', error?.providerStatus || 'sem dados');
     }
   }
 
@@ -370,10 +372,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/device/catalog/categories' && req.method === 'GET') {
       const access = deviceAccess(u.searchParams.get('mac'));
       if (!access.ok) {
-        return json(res, 409, {
-          active: true,
+        return json(res, access.status, {
+          active: access.status === 409,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          message: access.message,
           categories: []
         });
       }
@@ -389,7 +391,7 @@ const server = http.createServer(async (req, res) => {
           return json(res, 503, {
             active: true,
             sourceReady: false,
-            message: 'Login não está funcionando',
+            message: 'Nenhuma categoria encontrada na lista.',
             categories: []
           });
         }
@@ -402,11 +404,12 @@ const server = http.createServer(async (req, res) => {
           stats: catalog.stats
         });
       } catch (error) {
-        console.error('catalog.categories', error?.message || error);
+        console.error('catalog.categories', error?.providerStatus || 'indisponível');
         return json(res, 503, {
           active: true,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          providerStatus: error?.providerStatus,
+          message: error?.providerStatus ? 'Fornecedor da lista HTTP ' + error.providerStatus : 'Catálogo temporariamente indisponível.',
           categories: []
         });
       }
@@ -415,10 +418,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/device/catalog/items' && req.method === 'GET') {
       const access = deviceAccess(u.searchParams.get('mac'));
       if (!access.ok) {
-        return json(res, 409, {
-          active: true,
+        return json(res, access.status, {
+          active: access.status === 409,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          message: access.message,
           items: []
         });
       }
@@ -434,11 +437,12 @@ const server = http.createServer(async (req, res) => {
           items: sourceCategoryItems(catalog, kind, categoryId)
         });
       } catch (error) {
-        console.error('catalog.items', error?.message || error);
+        console.error('catalog.items', error?.providerStatus || 'indisponível');
         return json(res, 503, {
           active: true,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          providerStatus: error?.providerStatus,
+          message: error?.providerStatus ? 'Fornecedor da lista HTTP ' + error.providerStatus : 'Catálogo temporariamente indisponível.',
           items: []
         });
       }
@@ -448,10 +452,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/device/catalog/search' && req.method === 'GET') {
       const access = deviceAccess(u.searchParams.get('mac'));
       if (!access.ok) {
-        return json(res, 409, {
-          active: true,
+        return json(res, access.status, {
+          active: access.status === 409,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          message: access.message,
           items: []
         });
       }
@@ -475,11 +479,12 @@ const server = http.createServer(async (req, res) => {
           items: sourceSearch(catalog, kind, query)
         });
       } catch (error) {
-        console.error('catalog.search', error?.message || error);
+        console.error('catalog.search', error?.providerStatus || 'indisponível');
         return json(res, 503, {
           active: true,
           sourceReady: false,
-          message: 'Login não está funcionando',
+          providerStatus: error?.providerStatus,
+          message: error?.providerStatus ? 'Fornecedor da lista HTTP ' + error.providerStatus : 'Catálogo temporariamente indisponível.',
           items: []
         });
       }
@@ -512,10 +517,11 @@ const server = http.createServer(async (req, res) => {
           seasons
         });
       } catch (error) {
-        console.error('catalog.series', error?.message || error);
+        console.error('catalog.series', error?.providerStatus || 'indisponível');
         return json(res, 503, {
           active: true,
           sourceReady: false,
+          providerStatus: error?.providerStatus,
           temporary: true,
           message: 'Servidor de episódios temporariamente indisponível',
           seasons: []

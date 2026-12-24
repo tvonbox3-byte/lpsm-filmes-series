@@ -1,3 +1,4 @@
+import { providerGet } from './provider.js';
 import { adultFlag } from './adult-policy.js';
 import { createHash } from 'node:crypto';
 
@@ -102,15 +103,14 @@ async function apiJson(source, action, extra = {}, timeoutMs = 35_000) {
 
   try {
     const headers = {
-      'user-agent': source.headers['User-Agent'] || source.headers['user-agent'] || 'LPSM-VOD/1.8.5',
+      'user-agent': source.headers['User-Agent'] || source.headers['user-agent'] || 'LPSM-VOD/1.8.21',
       'accept': 'application/json,*/*'
     };
     for (const [k, v] of Object.entries(source.headers)) {
       if (k.toLowerCase() !== 'user-agent') headers[k] = v;
     }
 
-    const r = await fetch(url, {
-      redirect: 'follow',
+    const r = await providerGet(url, {
       signal: controller.signal,
       headers
     });
@@ -371,6 +371,7 @@ export async function xtreamCatalogFor(sourceUrl, kind = 'all', force = false) {
     return await promise;
   } catch (e) {
     // Uma falha temporária do provedor não apaga o catálogo que já funcionava.
+    if ([401,403].includes(e.providerStatus)) { catalogCache.delete(cacheKey); throw e; }
     if (entry?.catalog) {
       touch(catalogCache, cacheKey, { catalog: entry.catalog, createdAt: Date.now() }, MAX_CATALOG_SOURCES);
       const ready = kind === 'series' ? entry.catalog.seriesLoaded
@@ -486,6 +487,7 @@ export async function xtreamSeriesSeasons(catalog, seriesId) {
       }
       lastError = new Error('Provedor retornou episódios vazios');
     } catch (error) {
+      if ([401, 403].includes(error.providerStatus)) throw error;
       lastError = error;
 
       if (attempt < 2) {
